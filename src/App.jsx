@@ -1,771 +1,390 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { 
-  LayoutDashboard, 
-  Wallet, 
-  Receipt, 
-  Users, 
-  Scale, 
-  Menu, 
-  FileSpreadsheet,
-  BarChart3,
-  PieChart as PieChartIcon,
-  Layers,
-  Filter,
-  User,
-  TrendingDown,
-  FileText,
-  Calendar,
-  Database,
-  Coins,
-  ClipboardList,
-  Search,
-  ArrowUpRight,
-  ArrowDownRight,
-  Clock,
-  CheckCircle2,
-  AlertTriangle,
-  Building2,
-  Briefcase,
-  Upload,
-  RefreshCw,
-  X,
-  ChevronDown,
-  DollarSign,
-  TrendingUp,
-  Activity,
-  Percent,
-  Calculator
-} from 'lucide-react';
-import { 
-  BarChart, 
-  Bar, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip, 
-  Legend, 
-  ResponsiveContainer,
-  Cell,
-  PieChart, 
-  Pie,
-  LineChart, 
-  Line,
-  AreaChart, 
-  Area
-} from 'recharts';
+import React, { useState, useEffect, useRef } from 'react';
+import { Play, CheckCircle2, Calendar, Users, BarChart3, Video, Settings, ArrowRight, MonitorPlay } from 'lucide-react';
 
-// --- UTILIDADES ---
-
-const formatCurrency = (amount) => {
-  return new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' }).format(amount);
-};
-
-const parseDate = (dateStr) => {
-  if (!dateStr) return new Date();
-  const parts = dateStr.split('/');
-  if (parts.length === 3) {
-    return new Date(parts[2], parts[1] - 1, parts[0]);
-  }
-  return new Date();
-};
-
-const calculateDaysOverdue = (vctoStr) => {
-  const vcto = parseDate(vctoStr);
-  const today = new Date();
-  const diffTime = today - vcto;
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 
-  return diffDays;
-};
-
-const getAgingBucket = (days) => {
-  if (days <= 0) return 'Por Vencer';
-  if (days <= 30) return '1-30 Días';
-  if (days <= 60) return '31-60 Días';
-  if (days <= 90) return '61-90 Días';
-  return '+90 Días';
-};
-
-// --- DATA INICIAL ---
-
-const INITIAL_CXC = [
-  { id: '1', ruc: '20512780114', entidad: 'CICSA PERU S.A.C.', doc: 'FT E001-368', emision: '24/11/2025', vcto: '24/12/2025', mon: 'MN', saldo: 14486.00, categoria: 'clientes', proyectoId: 2 },
-  { id: '2', ruc: '20512780114', entidad: 'CICSA PERU S.A.C.', doc: 'FT E001-369', emision: '24/11/2025', vcto: '24/12/2025', mon: 'MN', saldo: 14953.00, categoria: 'clientes', proyectoId: 2 },
-  { id: '3', ruc: '20605977406', entidad: 'WOW TEL S.A.C.', doc: 'FT E001-337', emision: '01/12/2025', vcto: '31/12/2025', mon: 'MN', saldo: 18535.00, categoria: 'clientes', proyectoId: 1 },
-  { id: '4', ruc: '20603455151', entidad: 'SUPLEXA S.A.C.', doc: 'FT E001-13', emision: '29/10/2025', vcto: '29/11/2025', mon: 'MN', saldo: 100718.31, categoria: 'clientes', proyectoId: 3 },
-  { id: 'P1', ruc: '43551067', entidad: 'MORAN GONZAGA WUGSSY', doc: 'PL 02-2025', emision: '23/02/2025', vcto: '23/02/2025', mon: 'MN', saldo: 1000.00, categoria: 'personal', proyectoId: null },
-  { id: 'G1', ruc: '20602253873', entidad: 'PRIMUS CAPITAL PERU', doc: 'FT E001-344', emision: '28/06/2025', vcto: '29/12/2025', mon: 'MN', saldo: 1179.04, categoria: 'garantias', proyectoId: null },
-];
-
-const INITIAL_CXP = [
-  { id: '201', ruc: '10023922873', entidad: 'SUCASACA GONZALES MA', doc: 'E001-184', emision: '28/02/2025', vcto: '28/02/2025', mon: 'MN', saldo: 152.50, categoria: 'proveedores' },
-  { id: '202', ruc: '10178471363', entidad: 'CRUZADO RIOS FREDDY', doc: 'F001-58750', emision: '27/01/2025', vcto: '01/02/2025', mon: 'MN', saldo: 2450.00, categoria: 'proveedores' },
-  { id: '301', ruc: '43203822', entidad: 'VALLEJOS VILCA MARCO', doc: 'VR 082025', emision: '31/07/2025', vcto: '31/07/2025', mon: 'MN', saldo: 2184.86, categoria: 'personal' },
-  { id: 'I1', ruc: '20131312955', entidad: 'SUNAT - TESORO PUBLICO', doc: 'IGV-NOV25', emision: '15/12/2025', vcto: '20/12/2025', mon: 'MN', saldo: 4500.00, categoria: 'impuestos' },
-];
-
-const INITIAL_PROYECTOS = [
-  { id: 1, nombre: 'Instalación Fibra Óptica - Zona Norte', cliente: 'WOW TEL', presupuesto: 150000, gastado: 95000, avance: 65, estado: 'En Ejecución', etapa: 2 },
-  { id: 2, nombre: 'Mantenimiento Preventivo Sedes', cliente: 'CICSA', presupuesto: 45000, gastado: 42000, avance: 90, estado: 'Cierre', etapa: 4 },
-  { id: 3, nombre: 'Despliegue Red 5G - Fase 1', cliente: 'Claro', presupuesto: 280000, gastado: 120000, avance: 40, estado: 'En Ejecución', etapa: 2 },
-  { id: 4, nombre: 'Ampliación Troncal Sur', cliente: 'Internexa', presupuesto: 95000, gastado: 0, avance: 0, estado: 'Sin Iniciar', etapa: 0 },
-  { id: 5, nombre: 'Estudio de Suelos - Proyecto Minero', cliente: 'Antamina', presupuesto: 35000, gastado: 35000, avance: 100, estado: 'Cerrado', etapa: 8 },
-];
-
-// --- COMPONENTES UI ---
-
-const StatCard = ({ title, amount, subtitle, icon: Icon, colorClass, trend, onClick }) => (
-  <div 
-    onClick={onClick}
-    className={`bg-white p-5 rounded-xl border border-gray-100 shadow-sm hover:shadow-lg transition-all duration-200 cursor-pointer group relative overflow-hidden`}
-  >
-    <div className={`absolute top-0 right-0 p-2 opacity-5 group-hover:opacity-10 transition-opacity ${colorClass.replace('bg-', 'text-')}`}>
-      <Icon size={80} />
-    </div>
-    <div className="flex justify-between items-start mb-4 relative z-10">
+// --- Mockup Components for Visuals ---
+// Estos componentes simulan las interfaces que aparecen en las cajas moradas de tu diseño
+const DashboardMockup = () => (
+  <div className="bg-[#1a1c2e] p-4 rounded-xl w-full h-full min-h-[200px] border border-gray-700 shadow-xl flex flex-col gap-4">
+    <div className="flex items-center gap-2 mb-2">
+      <div className="w-8 h-8 rounded-full bg-blue-500/20 flex items-center justify-center">
+        <Users size={16} className="text-blue-400" />
+      </div>
       <div>
-        <p className="text-gray-500 text-xs font-bold uppercase tracking-wide mb-1">{title}</p>
-        <h3 className="text-2xl font-black text-gray-800 tracking-tight">{amount}</h3>
-        {subtitle && (
-          <p className="text-xs text-gray-500 mt-2 flex items-center gap-1 font-medium">
-            {trend === 'up' && <TrendingUp size={14} className="text-emerald-500" />}
-            {trend === 'down' && <TrendingDown size={14} className="text-rose-500" />}
-            {subtitle}
-          </p>
-        )}
+        <div className="w-24 h-2 bg-gray-600 rounded"></div>
+        <div className="w-16 h-2 bg-gray-700 rounded mt-1"></div>
       </div>
-      <div className={`p-3 rounded-xl ${colorClass} bg-opacity-10 shadow-sm`}>
-        <Icon size={24} className={colorClass.replace('bg-', 'text-')} />
-      </div>
+    </div>
+    <div className="flex gap-4 items-end h-32 mt-auto border-b border-gray-700 pb-2">
+      <div className="w-1/4 bg-blue-600 rounded-t h-1/2"></div>
+      <div className="w-1/4 bg-indigo-500 rounded-t h-3/4"></div>
+      <div className="w-1/4 bg-purple-500 rounded-t h-full"></div>
+      <div className="w-1/4 bg-blue-400 rounded-t h-2/3"></div>
     </div>
   </div>
 );
 
-const SectionHeader = ({ title, subtitle, icon: Icon, actions }) => (
-  <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
-    <div>
-      <h2 className="text-2xl font-black text-gray-800 flex items-center gap-3">
-        {Icon && <div className="p-2 bg-white rounded-lg shadow-sm border border-gray-100"><Icon size={24} className="text-blue-600"/></div>}
-        {title}
-      </h2>
-      <p className="text-gray-500 mt-1 ml-1 text-sm font-medium">{subtitle}</p>
+const ChecklistMockup = () => (
+  <div className="bg-gray-100 p-6 rounded-xl w-full max-w-[250px] mx-auto h-full min-h-[250px] shadow-2xl relative">
+    <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-[#1a1c2e] w-10 h-10 rounded-full flex items-center justify-center border-4 border-[#3921b3]">
+       <Settings size={18} className="text-white" />
     </div>
-    {actions && <div className="flex items-center gap-2">{actions}</div>}
-  </div>
-);
-
-const EmptyState = ({ message, icon: Icon }) => (
-  <div className="flex flex-col items-center justify-center py-20 text-gray-400 border-2 border-dashed border-gray-200 rounded-xl bg-gray-50/50">
-    <div className="bg-white p-4 rounded-full mb-4 shadow-sm">
-      <Icon size={32} className="text-gray-300" />
-    </div>
-    <h3 className="text-lg font-medium text-gray-600">{message}</h3>
-    <p className="text-sm">Carga datos o ajusta los filtros para visualizar información.</p>
-  </div>
-);
-
-// --- DASHBOARD ---
-
-const DashboardMacro = ({ dataCxC, dataCxP, navigateTo }) => {
-  const totalCxC = dataCxC.reduce((sum, i) => sum + i.saldo, 0);
-  const totalCxP = dataCxP.reduce((sum, i) => sum + i.saldo, 0);
-  const ratioLiquidez = totalCxP > 0 ? (totalCxC / totalCxP).toFixed(2) : 'N/A';
-  
-  const dataVentasAnual = [
-    { mes: 'Ene', a2024: 40000, a2025: 45000 }, { mes: 'Feb', a2024: 35000, a2025: 48000 },
-    { mes: 'Mar', a2024: 50000, a2025: 52000 }, { mes: 'Abr', a2024: 48000, a2025: 58000 },
-    { mes: 'May', a2024: 52000, a2025: 60000 }, { mes: 'Jun', a2024: 55000, a2025: 59000 },
-  ];
-
-  return (
-    <div className="space-y-6 animate-in fade-in duration-500">
-      <SectionHeader title="Visión General" subtitle="Resumen ejecutivo y estado financiero macro" icon={LayoutDashboard} />
-      
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <StatCard title="Facturación Anual" amount={formatCurrency(685000)} subtitle="+12% vs año anterior" icon={TrendingUp} colorClass="bg-emerald-600 text-white" trend="up" />
-        <StatCard title="Cobranza Total" amount={formatCurrency(totalCxC)} subtitle="Ver cartera de clientes" icon={ArrowDownRight} colorClass="bg-blue-600 text-white" onClick={() => navigateTo('cxc')} />
-        <StatCard title="Pagos Pendientes" amount={formatCurrency(totalCxP)} subtitle="Ver obligaciones" icon={ArrowUpRight} colorClass="bg-rose-600 text-white" onClick={() => navigateTo('cxp')} />
-        <StatCard title="Rentabilidad" amount="28.5%" subtitle="Margen promedio" icon={Activity} colorClass="bg-violet-600 text-white" />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm lg:col-span-2">
-          <h3 className="font-bold text-gray-800 mb-6 flex items-center gap-2">
-            <BarChart3 size={18} className="text-blue-500" /> Comparativo Ventas 2024 vs 2025
-          </h3>
-          <div className="h-80">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={dataVentasAnual}>
-                <defs>
-                  <linearGradient id="color2025" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.1}/>
-                    <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="mes" axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 12}} />
-                <YAxis axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 12}} tickFormatter={(val) => `S/ ${val/1000}k`} />
-                <Tooltip formatter={(value) => formatCurrency(value)} contentStyle={{borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}} />
-                <Area type="monotone" dataKey="a2024" name="Año 2024" stroke="#94a3b8" fill="none" strokeDasharray="5 5" strokeWidth={2} />
-                <Area type="monotone" dataKey="a2025" name="Año 2025" stroke="#3b82f6" fill="url(#color2025)" strokeWidth={3} />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+    <div className="space-y-4 mt-6">
+      {[1, 2, 3, 4, 5, 6].map((i) => (
+        <div key={i} className="flex items-center gap-3">
+          <CheckCircle2 size={18} className="text-blue-600 flex-shrink-0" />
+          <div className="w-full h-2 bg-gray-300 rounded"></div>
         </div>
+      ))}
+    </div>
+  </div>
+);
 
-        <div className="space-y-6">
-          <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm">
-            <h3 className="font-bold text-gray-800 mb-4 flex items-center gap-2"><Scale size={18} className="text-violet-500" /> Salud Financiera</h3>
-            <div className="space-y-6">
-              <div>
-                <div className="flex justify-between text-sm mb-1"><span className="text-gray-500">Cobranza vs Pagos</span><span className="font-bold text-gray-800">{ratioLiquidez}</span></div>
-                <div className="w-full bg-gray-100 rounded-full h-2">
-                  <div className="bg-emerald-500 h-2 rounded-full" style={{ width: `${Math.min(ratioLiquidez * 50, 100)}%` }}></div>
-                </div>
-              </div>
-              <div>
-                <div className="flex justify-between text-sm mb-1"><span className="text-gray-500">Ratio Endeudamiento</span><span className="font-bold text-gray-800">42%</span></div>
-                <div className="w-full bg-gray-100 rounded-full h-2"><div className="bg-amber-500 h-2 rounded-full" style={{ width: '42%' }}></div></div>
-              </div>
-            </div>
-          </div>
-        </div>
+const CalendarMockup = () => (
+  <div className="bg-[#f5f5f7] p-2 rounded-xl w-full h-full min-h-[200px] shadow-xl text-xs overflow-hidden">
+    <div className="flex justify-between items-center mb-2 px-2 text-gray-500">
+      <span>Junio 2024</span>
+      <div className="flex gap-1">
+        <div className="w-2 h-2 rounded-full bg-red-400"></div>
+        <div className="w-2 h-2 rounded-full bg-yellow-400"></div>
+        <div className="w-2 h-2 rounded-full bg-green-400"></div>
       </div>
     </div>
-  );
-};
+    <div className="grid grid-cols-5 gap-1">
+      {[...Array(15)].map((_, i) => (
+        <div key={i} className="bg-white p-1 h-12 rounded border border-gray-200">
+          <div className="w-4 h-4 text-[8px] text-gray-400">{i + 1}</div>
+          {i % 3 === 0 && <div className="mt-1 w-full h-2 bg-blue-400/50 rounded"></div>}
+          {i % 5 === 0 && <div className="mt-1 w-3/4 h-2 bg-purple-400/50 rounded"></div>}
+        </div>
+      ))}
+    </div>
+  </div>
+);
 
-// --- MODULO DE DETALLE (OPERACIONES) ---
+const VideoCallMockup = () => (
+  <div className="bg-[#1c1c1c] p-2 rounded-xl w-full h-full min-h-[200px] border border-gray-700 shadow-xl flex flex-col">
+    <div className="grid grid-cols-2 gap-2 flex-grow">
+      <div className="bg-gray-800 rounded-lg overflow-hidden relative">
+        <div className="absolute bottom-2 left-2 text-[10px] text-white bg-black/50 px-1 rounded">Mentor</div>
+      </div>
+      <div className="bg-gray-700 rounded-lg overflow-hidden relative">
+        <div className="absolute bottom-2 left-2 text-[10px] text-white bg-black/50 px-1 rounded">Tú</div>
+      </div>
+      <div className="bg-gray-800 rounded-lg overflow-hidden relative"></div>
+      <div className="bg-gray-700 rounded-lg overflow-hidden relative"></div>
+    </div>
+    <div className="flex justify-center gap-4 mt-2 py-2">
+      <div className="w-6 h-6 rounded-full bg-gray-600"></div>
+      <div className="w-6 h-6 rounded-full bg-red-500"></div>
+      <div className="w-6 h-6 rounded-full bg-gray-600"></div>
+    </div>
+  </div>
+);
 
-const ModuleDetail = ({ title, type, data, categories, initialCategory = 'all', proyectsData = [] }) => {
-  const [activeCat, setActiveCat] = useState(initialCategory);
-  const [selectedEntity, setSelectedEntity] = useState('ALL');
-  
+// --- Animation Component ---
+const AnimatedStep = ({ children, index, activeTab }) => {
+  const [isVisible, setIsVisible] = useState(false);
+  const domRef = useRef();
+
+  // Resetear la animación cuando cambias de pestaña (botón)
   useEffect(() => {
-    setActiveCat(initialCategory);
-  }, [initialCategory]);
+    setIsVisible(false);
+  }, [activeTab]);
 
-  const categoryData = useMemo(() => {
-    if (activeCat === 'all') return data;
-    return data.filter(item => item.categoria === activeCat);
-  }, [data, activeCat]);
+  useEffect(() => {
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          setIsVisible(true);
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.15 }); // Se activa cuando el 15% del elemento es visible
 
-  const uniqueEntities = useMemo(() => {
-    const entities = [...new Set(categoryData.map(item => item.entidad))];
-    return entities.sort();
-  }, [categoryData]);
-
-  const filteredData = useMemo(() => {
-    if (selectedEntity === 'ALL') return categoryData;
-    return categoryData.filter(item => item.entidad === selectedEntity);
-  }, [categoryData, selectedEntity]);
-
-  const agingData = useMemo(() => {
-    const buckets = { 'Por Vencer': 0, '1-30 Días': 0, '31-60 Días': 0, '61-90 Días': 0, '+90 Días': 0 };
-    filteredData.forEach(item => {
-      const days = calculateDaysOverdue(item.vcto);
-      buckets[getAgingBucket(days)] += item.saldo;
-    });
-    return Object.entries(buckets).map(([name, value]) => ({ name, value })).filter(i => i.value > 0);
-  }, [filteredData]);
-
-  const analytics = useMemo(() => {
-    let vencido = 0;
-    let porVencer = 0;
-    filteredData.forEach(item => {
-      if (calculateDaysOverdue(item.vcto) > 0) {
-        vencido += item.saldo;
-      } else {
-        porVencer += item.saldo;
-      }
-    });
-    return { vencido, porVencer };
-  }, [filteredData]);
-
-  // --- Nueva Lógica: Desglose por Proyecto ---
-  const projectBreakdown = useMemo(() => {
-    if (type !== 'cxc') return null;
-    
-    const breakdown = { vencido: {}, porVencer: {} };
-    
-    filteredData.forEach(item => {
-      const isVencido = calculateDaysOverdue(item.vcto) > 0;
-      const project = proyectsData.find(p => p.id === item.proyectoId);
-      const projectName = project ? project.nombre : 'Sin Proyecto Asignado';
-      
-      const target = isVencido ? breakdown.vencido : breakdown.porVencer;
-      if (!target[projectName]) target[projectName] = 0;
-      target[projectName] += item.saldo;
-    });
-    
-    return breakdown;
-  }, [filteredData, proyectsData, type]);
-
-  const totalModule = filteredData.reduce((acc, item) => acc + item.saldo, 0);
-  const COLORS_AGING = ['#10b981', '#facc15', '#f97316', '#ef4444', '#7f1d1d'];
-
-  // --- Ratios Financieros (Sidebar) ---
-  const FinancialRatiosSidebar = () => {
-    if (type === 'cxc') {
-      const ventasAnualesEst = 685000;
-      const rotacionCartera = (ventasAnualesEst / (totalModule || 1)).toFixed(2);
-      const periodoCobro = (360 / (rotacionCartera || 1)).toFixed(0);
-      const porcentajeVencido = ((analytics.vencido / (totalModule || 1)) * 100).toFixed(1);
-
-      return (
-        <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 h-full">
-          <h4 className="font-bold text-slate-800 text-xs uppercase tracking-widest mb-4 flex items-center gap-2">
-            <Calculator size={14} className="text-blue-600"/> Ratios de Cobranza
-          </h4>
-          <div className="space-y-4">
-            <div className="bg-white p-3 rounded-lg border border-slate-100 shadow-sm">
-              <p className="text-[10px] font-bold text-slate-400 uppercase">Rotación de Cartera</p>
-              <p className="text-lg font-black text-slate-800">{rotacionCartera} <span className="text-[10px] font-normal text-slate-400">veces</span></p>
-            </div>
-            <div className="bg-white p-3 rounded-lg border border-slate-100 shadow-sm">
-              <p className="text-[10px] font-bold text-slate-400 uppercase">Periodo Prom. Cobro</p>
-              <p className="text-lg font-black text-slate-800">{periodoCobro} <span className="text-[10px] font-normal text-slate-400">días</span></p>
-            </div>
-            <div className="bg-white p-3 rounded-lg border border-slate-100 shadow-sm">
-              <p className="text-[10px] font-bold text-slate-400 uppercase">% Cartera Vencida</p>
-              <div className="flex items-center justify-between">
-                <p className="text-lg font-black text-rose-600">{porcentajeVencido}%</p>
-                <div className="w-16 bg-slate-100 h-1.5 rounded-full overflow-hidden">
-                   <div className="bg-rose-500 h-full" style={{width: `${porcentajeVencido}%`}} />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      );
-    } else {
-      const comprasAnualesEst = 420000;
-      const rotacionPagos = (comprasAnualesEst / (totalModule || 1)).toFixed(2);
-      const periodoPagos = (360 / (rotacionPagos || 1)).toFixed(0);
-      const razonEndeudamiento = "0.42"; 
-
-      return (
-        <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 h-full">
-          <h4 className="font-bold text-slate-800 text-xs uppercase tracking-widest mb-4 flex items-center gap-2">
-            <Calculator size={14} className="text-rose-600"/> Ratios de Pago
-          </h4>
-          <div className="space-y-4">
-            <div className="bg-white p-3 rounded-lg border border-slate-100 shadow-sm">
-              <p className="text-[10px] font-bold text-slate-400 uppercase">Periodo Prom. Pago</p>
-              <p className="text-lg font-black text-slate-800">{periodoPagos} <span className="text-[10px] font-normal text-slate-400">días</span></p>
-            </div>
-            <div className="bg-white p-3 rounded-lg border border-slate-100 shadow-sm">
-              <p className="text-[10px] font-bold text-slate-400 uppercase">Rotación de Cuentas x Pagar</p>
-              <p className="text-lg font-black text-slate-800">{rotacionPagos} <span className="text-[10px] font-normal text-slate-400">veces</span></p>
-            </div>
-            <div className="bg-white p-3 rounded-lg border border-slate-100 shadow-sm">
-              <p className="text-[10px] font-bold text-slate-400 uppercase">Razon Endeudamiento</p>
-              <p className="text-lg font-black text-slate-800">{razonEndeudamiento}</p>
-              <div className="w-full bg-slate-100 h-1.5 rounded-full mt-1 overflow-hidden">
-                   <div className="bg-amber-500 h-full" style={{width: `42%`}} />
-                </div>
-            </div>
-          </div>
-        </div>
-      );
+    const currentRef = domRef.current;
+    if (currentRef) {
+      setTimeout(() => observer.observe(currentRef), 100);
     }
-  };
+    return () => {
+      if (currentRef) observer.unobserve(currentRef);
+    }
+  }, [activeTab]);
+
+  const isEven = index % 2 === 0;
+  const baseClasses = "transition-all duration-1000 ease-out transform";
+  // Si es par, entra desde la izquierda (-translate-x-24). Si es impar, entra desde la derecha (translate-x-24)
+  const hiddenClasses = `opacity-0 ${isEven ? '-translate-x-24' : 'translate-x-24'}`;
+  const visibleClasses = "opacity-100 translate-x-0";
 
   return (
-    <div className="space-y-6 animate-in slide-in-from-bottom-4 duration-500">
-      <SectionHeader 
-        title={title} 
-        subtitle={`Filtro actual: ${categories.find(c => c.id === activeCat)?.label || 'Todo'}`}
-        icon={type === 'cxc' ? ArrowDownRight : ArrowUpRight}
-        actions={
-          <select 
-            className="bg-white border border-gray-200 text-sm font-medium text-gray-700 py-2 px-3 rounded-lg focus:outline-none cursor-pointer min-w-[200px] shadow-sm"
-            value={selectedEntity}
-            onChange={(e) => setSelectedEntity(e.target.value)}
-          >
-            <option value="ALL">Todas las Entidades</option>
-            {uniqueEntities.map(ent => <option key={ent} value={ent}>{ent}</option>)}
-          </select>
-        }
-      />
-
-      <div className="flex items-center gap-1 border-b border-gray-200">
-        {categories.map(cat => (
-          <button
-            key={cat.id}
-            onClick={() => { setActiveCat(cat.id); setSelectedEntity('ALL'); }}
-            className={`px-4 py-2 rounded-t-lg text-sm font-bold transition-all border-b-2 ${activeCat === cat.id ? 'text-blue-600 border-blue-600 bg-blue-50/50' : 'text-gray-400 border-transparent hover:text-gray-600'}`}
-          >
-            {cat.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="flex flex-col lg:flex-row gap-6">
-        <div className="flex-1 space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-             <div className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm flex flex-col justify-center">
-                <div className="text-center">
-                  <p className="text-gray-400 text-[10px] font-bold uppercase tracking-widest mb-1">{type === 'cxc' ? 'Cobranza Total' : 'Pagos Pendientes'}</p>
-                  <h3 className="text-2xl font-black text-slate-800">{formatCurrency(totalModule)}</h3>
-                </div>
-             </div>
-
-             {type === 'cxc' ? (
-               <>
-                <div className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm flex flex-col border-l-4 border-l-rose-500">
-                  <div className="text-center mb-3">
-                    <p className="text-gray-400 text-[10px] font-bold uppercase tracking-widest mb-1">Cartera Vencida</p>
-                    <h3 className="text-xl font-black text-rose-600">{formatCurrency(analytics.vencido)}</h3>
-                  </div>
-                  {/* Desglose de Proyectos Vencidos */}
-                  <div className="space-y-2 mt-2 border-t border-gray-50 pt-2">
-                    {Object.entries(projectBreakdown?.vencido || {}).map(([name, val], i) => (
-                      <div key={i} className="flex justify-between items-center text-[9px]">
-                        <span className="text-gray-500 font-medium truncate max-w-[120px]">{name}</span>
-                        <span className="text-rose-600 font-bold">{formatCurrency(val)}</span>
-                      </div>
-                    ))}
-                    {Object.keys(projectBreakdown?.vencido || {}).length === 0 && (
-                      <p className="text-[9px] text-gray-400 text-center italic">Sin montos vencidos</p>
-                    )}
-                  </div>
-                </div>
-                <div className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm flex flex-col border-l-4 border-l-emerald-500">
-                  <div className="text-center mb-3">
-                    <p className="text-gray-400 text-[10px] font-bold uppercase tracking-widest mb-1">Cartera por Vencer</p>
-                    <h3 className="text-xl font-black text-emerald-600">{formatCurrency(analytics.porVencer)}</h3>
-                  </div>
-                  {/* Desglose de Proyectos por Vencer */}
-                  <div className="space-y-2 mt-2 border-t border-gray-50 pt-2">
-                    {Object.entries(projectBreakdown?.porVencer || {}).map(([name, val], i) => (
-                      <div key={i} className="flex justify-between items-center text-[9px]">
-                        <span className="text-gray-500 font-medium truncate max-w-[120px]">{name}</span>
-                        <span className="text-emerald-600 font-bold">{formatCurrency(val)}</span>
-                      </div>
-                    ))}
-                    {Object.keys(projectBreakdown?.porVencer || {}).length === 0 && (
-                      <p className="text-[9px] text-gray-400 text-center italic">Sin montos por vencer</p>
-                    )}
-                  </div>
-                </div>
-               </>
-             ) : (
-               <div className="lg:col-span-2 bg-white p-5 rounded-xl border border-gray-100 shadow-sm flex items-center justify-center">
-                 <p className="text-gray-400 italic text-xs font-medium">Resumen de cumplimiento de obligaciones financieras</p>
-               </div>
-             )}
-          </div>
-
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-            <div className="overflow-x-auto">
-              {filteredData.length > 0 ? (
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-gray-50 text-gray-500 uppercase text-[10px] font-bold">
-                    <tr>
-                      <th className="px-6 py-4">Entidad</th>
-                      <th className="px-6 py-4">Doc.</th>
-                      <th className="px-6 py-4">Vencimiento</th>
-                      <th className="px-6 py-4 text-center">Días</th>
-                      <th className="px-6 py-4 text-right">Saldo</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {filteredData.map((row, idx) => {
-                      const days = calculateDaysOverdue(row.vcto);
-                      return (
-                        <tr key={idx} className="hover:bg-slate-50 transition-colors">
-                          <td className="px-6 py-4 font-bold text-gray-800">{row.entidad}<div className="text-[10px] text-gray-400 font-normal">{row.ruc}</div></td>
-                          <td className="px-6 py-4 text-gray-600">{row.doc}</td>
-                          <td className="px-6 py-4 text-gray-500">{row.vcto}</td>
-                          <td className="px-6 py-4 text-center">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-black ${days > 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}`}>
-                              {days > 0 ? `+${days}` : days}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 text-right font-black text-gray-700">{formatCurrency(row.saldo)}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              ) : <EmptyState message="No se encontraron registros" icon={Search} />}
-            </div>
-          </div>
-
-          {/* CUADRO: PROYECTOS EN EJECUCIÓN (Solo visible en Cobranza > Clientes) */}
-          {type === 'cxc' && (activeCat === 'clientes' || activeCat === 'all') && proyectsData.length > 0 && (
-            <div className="mt-8 animate-in fade-in duration-700">
-              <h4 className="font-black text-gray-800 mb-4 text-sm flex items-center gap-2">
-                <Briefcase size={18} className="text-blue-600" /> 
-                Proyectos Relacionados en Ejecución
-              </h4>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {proyectsData.filter(p => p.estado === 'En Ejecución').map(p => (
-                  <div key={p.id} className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm hover:border-blue-200 transition-colors">
-                    <div className="flex justify-between items-start mb-2">
-                      <span className="text-[10px] font-bold bg-blue-50 text-blue-600 px-2 py-0.5 rounded uppercase tracking-tighter">
-                        {p.cliente}
-                      </span>
-                      <div className="flex items-center gap-1 text-[10px] font-black text-emerald-600">
-                        <Activity size={12} /> {p.avance}%
-                      </div>
-                    </div>
-                    <h5 className="text-xs font-bold text-gray-700 mb-3 truncate">{p.nombre}</h5>
-                    <div className="flex justify-between items-end">
-                      <div className="text-[10px] text-gray-400">Presupuesto: <span className="font-bold text-gray-600">{formatCurrency(p.presupuesto)}</span></div>
-                      <div className="w-24 bg-gray-100 h-1.5 rounded-full overflow-hidden">
-                        <div className="bg-blue-600 h-full" style={{ width: `${p.avance}%` }} />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        <aside className="w-full lg:w-72 space-y-6">
-          <div className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm">
-             <h4 className="font-bold text-gray-800 mb-2 text-[10px] uppercase tracking-widest">Antigüedad Cartera</h4>
-             <div className="h-40">
-               <ResponsiveContainer width="100%" height="100%">
-                 <PieChart>
-                   <Pie data={agingData} cx="50%" cy="50%" innerRadius={35} outerRadius={60} dataKey="value" paddingAngle={5}>
-                     {agingData.map((e, i) => <Cell key={i} fill={COLORS_AGING[i % COLORS_AGING.length]} />)}
-                   </Pie>
-                   <Tooltip formatter={(val) => formatCurrency(val)} />
-                 </PieChart>
-               </ResponsiveContainer>
-             </div>
-             <div className="grid grid-cols-2 gap-2 mt-4">
-                {agingData.map((e, i) => (
-                  <div key={i} className="flex items-center gap-2">
-                    <div className="w-2 h-2 rounded-full" style={{backgroundColor: COLORS_AGING[i]}} />
-                    <span className="text-[10px] text-gray-500 truncate">{e.name}</span>
-                  </div>
-                ))}
-             </div>
-          </div>
-
-          <FinancialRatiosSidebar />
-        </aside>
-      </div>
+    <div ref={domRef} className={`${baseClasses} ${isVisible ? visibleClasses : hiddenClasses}`}>
+      {children}
     </div>
   );
 };
 
-// --- APP PRINCIPAL ---
+// --- Main Application ---
+export default function App() {
+  const [activeTab, setActiveTab] = useState(0);
 
-const App = () => {
-  const [activeTab, setActiveTab] = useState('macro'); 
-  const [activeSubTab, setActiveSubTab] = useState('all'); 
-  const [isUploaderOpen, setIsUploaderOpen] = useState(false);
-  
-  const [dataCxC] = useState(INITIAL_CXC);
-  const [dataCxP] = useState(INITIAL_CXP);
-  const [dataProyectos] = useState(INITIAL_PROYECTOS);
-
-  // --- Lógica para el gráfico de Etapas de Proyectos ---
-  const etapasLabels = [
-    "(0) Sin Iniciar",
-    "(1) Iniciado",
-    "(2) Construcción/Ejecución",
-    "(3) Terminado",
-    "(4) Realización de Entregables",
-    "(5) Envio de Entregables",
-    "(6) Validación x Cliente",
-    "(7) Emisión de Factura",
-    "(8) Cerrado",
-    "(9) Desestimado"
+  // Datos para los diferentes pasos divididos por las 4 categorías (botones) - No correlativos
+  const stepsData = [
+    {
+      id: 0,
+      buttonLabel: "Entrenamiento",
+      steps: [
+        { number: "1", title: "Introducción al Ecosistema", description: "Comenzamos entendiendo las bases de tu negocio y presentándote nuestro ecosistema de trabajo y herramientas.", visual: <DashboardMockup /> },
+        { number: "2", title: "Definición de Objetivos", description: "Trazamos metas claras y alcanzables a corto, mediano y largo plazo para alinear expectativas.", visual: <ChecklistMockup /> },
+        { number: "3", title: "Planificación de Tareas", description: "Organizamos un calendario detallado con las acciones diarias que tú y tu equipo deberán ejecutar.", visual: <CalendarMockup /> },
+        { number: "4", title: "Sesiones de Mentoría 1a1", description: "Nos conectamos de forma personalizada para resolver dudas, revisar avances y destrabar cuellos de botella.", visual: <VideoCallMockup /> },
+        { number: "5", title: "Revisión de Métricas Base", description: "Analizamos los primeros resultados obtenidos para asegurar que la teoría se esté aplicando correctamente.", visual: <DashboardMockup /> },
+        { number: "6", title: "Evaluación Final de Fase", description: "Hacemos un checklist exhaustivo para confirmar que estás listo para operar de manera independiente.", visual: <ChecklistMockup /> }
+      ]
+    },
+    {
+      id: 1,
+      buttonLabel: "Consultor de Desarrollo",
+      steps: [
+        { number: "1", title: "Auditoría Técnica Inicial", description: "Revisamos a fondo la infraestructura actual de tu negocio para detectar vulnerabilidades y áreas de mejora.", visual: <ChecklistMockup /> },
+        { number: "2", title: "Diseño de Arquitectura", description: "Creamos los cimientos técnicos y operativos que soportarán el crecimiento exponencial de tu empresa.", visual: <DashboardMockup /> },
+        { number: "3", title: "Implementación Ágil", description: "Establecemos sprints de trabajo enfocados en resultados rápidos y medibles semana a semana.", visual: <CalendarMockup /> },
+        { number: "4", title: "Revisiones de Proceso", description: "Llamadas semanales de control de calidad para asegurar que el desarrollo cumple los estándares.", visual: <VideoCallMockup /> },
+        { number: "5", title: "Pruebas de Estrés", description: "Sometemos el nuevo sistema a escenarios extremos para garantizar su estabilidad ante alto volumen.", visual: <ChecklistMockup /> },
+        { number: "6", title: "Despliegue y Optimización", description: "Lanzamos las mejoras al mercado y medimos el impacto en tiempo real a través de dashboards interactivos.", visual: <DashboardMockup /> }
+      ]
+    },
+    {
+      id: 2,
+      buttonLabel: "Consultor Principal",
+      steps: [
+        { number: "1", title: "Estrategia Global", description: "Definimos la dirección macro de tu compañía, enfocándonos en la visión a 5 años y el posicionamiento de marca.", visual: <DashboardMockup /> },
+        { number: "2", title: "Liderazgo de Equipos", description: "Te ayudamos a estructurar, contratar y liderar equipos de alto rendimiento para delegar operaciones.", visual: <ChecklistMockup /> },
+        { number: "3", title: "Cronograma de Hitos", description: "Marcamos las fechas críticas en el calendario donde se tomarán decisiones clave de inversión y expansión.", visual: <CalendarMockup /> },
+        { number: "4", title: "Mentoría Ejecutiva", description: "Sesiones exclusivas directas con los fundadores para afilar tu mentalidad empresarial y toma de decisiones.", visual: <VideoCallMockup /> },
+        { number: "5", title: "Optimización de Capital", description: "Análisis financiero profundo para reducir costos innecesarios y maximizar el retorno de inversión (ROI).", visual: <DashboardMockup /> },
+        { number: "6", title: "Reporte de Impacto", description: "Entrega de un informe completo con el crecimiento documentado y los siguientes pasos para el próximo año.", visual: <ChecklistMockup /> }
+      ]
+    },
+    {
+      id: 3,
+      buttonLabel: "Alianza",
+      steps: [
+        { number: "1", title: "Firma de Acuerdos", description: "Establecemos los términos legales y comerciales de nuestra asociación para garantizar un ganar-ganar.", visual: <ChecklistMockup /> },
+        { number: "2", title: "Sincronización de Equipos", description: "Integramos nuestras fuerzas de trabajo, estableciendo canales de comunicación directos y efectivos.", visual: <VideoCallMockup /> },
+        { number: "3", title: "Calendario Conjunto", description: "Alineamos lanzamientos, campañas y promociones para maximizar el impacto de la alianza en el mercado.", visual: <CalendarMockup /> },
+        { number: "4", title: "Integración de Sistemas", description: "Conectamos nuestros CRMs y plataformas para un flujo de información transparente y en tiempo real.", visual: <DashboardMockup /> },
+        { number: "5", title: "Seguimiento de KPIs", description: "Monitoreamos las métricas clave de la alianza diariamente para iterar y mejorar la conversión conjunta.", visual: <DashboardMockup /> },
+        { number: "6", title: "Expansión Estratégica", description: "Planificamos la penetración en nuevos mercados y la creación de nuevos productos conjuntos.", visual: <ChecklistMockup /> }
+      ]
+    }
   ];
 
-  const dataEtapas = useMemo(() => {
-    const counts = Array(10).fill(0);
-    dataProyectos.forEach(p => {
-      if (p.etapa !== undefined && p.etapa >= 0 && p.etapa <= 9) {
-        counts[p.etapa]++;
-      }
-    });
-    return etapasLabels.map((label, index) => ({
-      etapa: label,
-      cantidad: counts[index]
-    }));
-  }, [dataProyectos]);
-
-  const NavItem = ({ id, subId = 'all', label, icon: Icon, isActive }) => (
-    <button
-      onClick={() => { setActiveTab(id); setActiveSubTab(subId); }}
-      className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-all ${
-        isActive 
-          ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/40' 
-          : 'text-slate-400 hover:bg-slate-800 hover:text-white'
-      }`}
-    >
-      <Icon size={18} />
-      {label}
-    </button>
-  );
-
   return (
-    <div className="flex h-screen bg-slate-50 text-slate-900 font-sans overflow-hidden">
-      <aside className="w-64 bg-[#0f172a] text-white flex flex-col shadow-xl z-20 hidden lg:flex">
-        <div className="p-6 border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="bg-gradient-to-tr from-blue-600 to-indigo-500 p-2 rounded-lg"><TrendingDown size={20} /></div>
-            <h1 className="font-bold text-lg tracking-tight">FINANZAS ERP</h1>
-          </div>
-        </div>
-        
-        <nav className="flex-1 p-4 space-y-1 mt-4">
-          <div className="px-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-3">Principal</div>
-          <NavItem id="macro" label="Resumen / Macro" icon={LayoutDashboard} isActive={activeTab === 'macro'} />
-          <NavItem id="proyectos" label="Control Proyectos" icon={Briefcase} isActive={activeTab === 'proyectos'} />
+    <div className="min-h-screen bg-black text-white font-sans selection:bg-blue-500/30">
+      
+      {/* --- HERO SECTION --- */}
+      <section className="relative pt-12 pb-24 px-4 overflow-hidden">
+        {/* Background glow effects */}
+        <div className="absolute top-1/4 left-1/4 w-[500px] h-[500px] bg-blue-600/10 rounded-full blur-[120px] -z-10"></div>
+        <div className="absolute bottom-0 right-1/4 w-[400px] h-[400px] bg-purple-600/10 rounded-full blur-[100px] -z-10"></div>
+
+        <div className="max-w-5xl mx-auto text-center relative z-10">
+          <p className="text-gray-400 font-semibold mb-6 tracking-wide text-sm md:text-base uppercase tracking-widest">
+            Más que una consultoría, somos tu socio estratégico
+          </p>
           
-          <div className="px-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-3 mt-8">Operaciones</div>
-          <NavItem id="cxc" label="Cobranza" icon={ArrowDownRight} isActive={activeTab === 'cxc' && activeSubTab === 'all'} />
-          <NavItem id="cxp" label="Pagos" icon={ArrowUpRight} isActive={activeTab === 'cxp' && activeSubTab === 'all'} />
-          <NavItem id="cxp" subId="impuestos" label="Impuestos" icon={FileText} isActive={activeTab === 'cxp' && activeSubTab === 'impuestos'} />
-          <NavItem id="personal" subId="personal" label="Personal" icon={Users} isActive={activeTab === 'personal'} />
-        </nav>
+          <h1 className="text-4xl md:text-5xl lg:text-7xl font-extrabold tracking-tight mb-8 leading-tight">
+            Creamos <span className="relative whitespace-nowrap">
+              <span className="relative z-10 text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-500">Sinergia</span>
+              {/* Fake drawn underline */}
+              <svg className="absolute w-full h-3 -bottom-1 left-0 text-blue-600" viewBox="0 0 100 10" preserveAspectRatio="none">
+                <path d="M0 5 Q 50 10 100 2" stroke="currentColor" strokeWidth="3" fill="none" />
+              </svg>
+            </span> <br className="hidden md:block"/>para Escalar tu Visión
+          </h1>
+          
+          <p className="text-gray-300 max-w-3xl mx-auto text-lg md:text-xl mb-12">
+            Integramos equipos, optimizamos procesos y desarrollamos alianzas estratégicas para llevar tu negocio al siguiente nivel operativo y comercial mediante un <span className="text-white font-semibold underline decoration-gray-500 underline-offset-4">Ecosistema Colaborativo</span>.
+          </p>
 
-        <div className="p-4 border-t border-slate-800">
-           <button onClick={() => setIsUploaderOpen(true)} className="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-2 border border-slate-700">
-             <Upload size={14} /> Importar CSV
-           </button>
-        </div>
-      </aside>
-
-      <main className="flex-1 flex flex-col overflow-hidden">
-        <header className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-8 shadow-sm z-10">
-          <div className="text-sm font-bold text-slate-400 uppercase tracking-widest">{activeTab === 'cxc' ? 'Cobranza' : activeTab === 'cxp' ? 'Pagos' : activeTab}</div>
-          <div className="flex items-center gap-4">
-             <div className="text-xs text-slate-400 font-medium">Actualizado: {new Date().toLocaleTimeString()}</div>
-             <div className="h-8 w-8 rounded-full bg-indigo-600 flex items-center justify-center text-white font-bold text-xs shadow-md">AD</div>
+          <div className="mb-6">
+            <p className="font-bold text-lg mb-4">PASO 1: <span className="text-blue-400">DESCUBRE NUESTRA METODOLOGÍA</span></p>
+            <div className="w-24 h-1 bg-gradient-to-r from-transparent via-blue-600 to-transparent mx-auto mb-8"></div>
           </div>
-        </header>
 
-        <div className="flex-1 overflow-y-auto p-8">
-          <div className="max-w-7xl mx-auto">
-            {activeTab === 'macro' && <DashboardMacro dataCxC={dataCxC} dataCxP={dataCxP} navigateTo={setActiveTab} />}
+          {/* Video Placeholder */}
+          <div className="relative max-w-4xl mx-auto rounded-2xl overflow-hidden border border-gray-800 shadow-2xl shadow-blue-900/20 group cursor-pointer aspect-video bg-gradient-to-br from-gray-900 to-black flex items-center justify-center">
+            {/* Fake video background image (using gradient for now) */}
+            <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1557804506-669a67965ba0?auto=format&fit=crop&q=80')] opacity-30 mix-blend-overlay bg-cover bg-center"></div>
             
-            {activeTab === 'cxc' && (
-              <ModuleDetail 
-                title="Cobranza Total" 
-                type="cxc" 
-                data={dataCxC}
-                initialCategory={activeSubTab}
-                proyectsData={dataProyectos}
-                categories={[
-                  { id: 'all', label: 'Todo' },
-                  { id: 'clientes', label: 'Clientes' },
-                  { id: 'personal', label: 'Préstamos' },
-                  { id: 'garantias', label: 'Garantías' }
-                ]}
-              />
-            )}
-            
-            {activeTab === 'cxp' && (
-              <ModuleDetail 
-                title="Cuentas por Pagar" 
-                type="cxp" 
-                data={dataCxP}
-                initialCategory={activeSubTab}
-                categories={[
-                  { id: 'all', label: 'Todo' },
-                  { id: 'proveedores', label: 'Proveedores' },
-                  { id: 'personal', label: 'Rendiciones' },
-                  { id: 'impuestos', label: 'Impuestos' }
-                ]}
-              />
-            )}
+            {/* Play Button */}
+            <div className="relative z-10 w-20 h-20 bg-blue-600/90 rounded-full flex items-center justify-center transition-transform group-hover:scale-110 shadow-[0_0_30px_rgba(37,99,235,0.5)]">
+               <Play size={32} className="text-white ml-2" fill="currentColor" />
+            </div>
 
-            {activeTab === 'personal' && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                <ModuleDetail 
-                  title="Personal (Cobranza)" 
-                  type="cxc" 
-                  data={dataCxC}
-                  initialCategory="personal"
-                  categories={[{ id: 'personal', label: 'Préstamos / Adelantos' }]}
-                />
-                <ModuleDetail 
-                  title="Personal (Pagos)" 
-                  type="cxp" 
-                  data={dataCxP}
-                  initialCategory="personal"
-                  categories={[{ id: 'personal', label: 'Rendiciones x Pagar' }]}
-                />
-              </div>
-            )}
-            
-            {activeTab === 'proyectos' && (
-              <div className="space-y-8 animate-in fade-in duration-500">
-                <SectionHeader title="Control de Proyectos" subtitle="Seguimiento operativo y financiero de obras" icon={Briefcase} />
-                
-                {/* Cuadricula superior original de proyectos */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  {dataProyectos.map(p => (
-                    <div key={p.id} className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm">
-                      <div className="flex justify-between items-start mb-4">
-                        <span className="text-[10px] font-bold bg-blue-50 text-blue-600 px-2 py-1 rounded-full">{p.cliente}</span>
-                        <Activity size={16} className="text-slate-300" />
-                      </div>
-                      <h3 className="font-bold text-slate-800 text-sm mb-4 h-10 line-clamp-2">{p.nombre}</h3>
-                      <div className="space-y-3">
-                        <div className="flex justify-between text-xs"><span className="text-slate-400">Presupuesto</span><span className="font-bold">{formatCurrency(p.presupuesto)}</span></div>
-                        <div className="flex justify-between text-xs"><span className="text-slate-400">Ejecutado</span><span className="font-bold text-rose-600">{formatCurrency(p.gastado)}</span></div>
-                        <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-                          <div className="h-full bg-blue-600" style={{width: `${p.avance}%`}} />
+            {/* Time badge */}
+            <div className="absolute top-4 right-4 bg-black/60 backdrop-blur-sm px-3 py-1 rounded-md text-white font-mono text-sm font-bold border border-white/10">
+              03:34
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* --- STEPS SECTION --- */}
+      <section className="bg-[#0a0520] py-24 px-4 border-t border-gray-800/50">
+        <div className="max-w-6xl mx-auto">
+          
+          <div className="text-center mb-16">
+            <h2 className="text-3xl md:text-5xl font-bold mb-4">Nuestro Paso A Paso Para Escalar Tu Negocio</h2>
+            <p className="text-gray-400 text-lg max-w-2xl mx-auto">
+              Creamos El Sistema Perfecto Para Que Puedas Estar Tranquilo Consiguiendo Nuevos Clientes Premium Todos Los Meses.
+            </p>
+          </div>
+
+          {/* TABS / BUTTONS - Nueva funcionalidad solicitada */}
+          <div className="flex flex-wrap justify-center gap-3 md:gap-6 mb-20">
+            {stepsData.map((tab, index) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(index)}
+                className={`px-6 py-3 rounded-full text-sm md:text-base font-semibold transition-all duration-300 ${
+                  activeTab === index 
+                    ? 'bg-blue-600 text-white shadow-[0_0_20px_rgba(37,99,235,0.4)] scale-105' 
+                    : 'bg-transparent text-gray-400 border border-gray-700 hover:border-gray-500 hover:text-gray-200'
+                }`}
+              >
+                {tab.buttonLabel}
+              </button>
+            ))}
+          </div>
+
+          {/* CONTENT AREA FOR ACTIVE TAB */}
+          <div className="space-y-24 md:space-y-32">
+            {stepsData[activeTab].steps.map((step, index) => {
+              // Alternar la posición de la imagen (izquierda o derecha)
+              const isEven = index % 2 === 0;
+
+              return (
+                <AnimatedStep key={step.number} index={index} activeTab={activeTab}>
+                  <div 
+                    className={`flex flex-col md:flex-row items-center gap-12 md:gap-24 ${isEven ? '' : 'md:flex-row-reverse'}`}
+                  >
+                    
+                    {/* Text Content */}
+                    <div className="w-full md:w-1/2 space-y-4 text-center md:text-left">
+                      <h3 className="text-2xl md:text-3xl font-bold text-white leading-snug">
+                        <span className="text-blue-500">{step.number}.</span> {step.title}
+                      </h3>
+                      <p className="text-gray-400 text-lg leading-relaxed">
+                        {step.description}
+                      </p>
+                    </div>
+
+                    {/* Visual Content (Purple Box) */}
+                    <div className="w-full md:w-1/2">
+                      <div className="bg-[#3921b3] p-6 md:p-10 rounded-2xl shadow-2xl relative group overflow-hidden border border-[#4a32c4]">
+                        {/* Decorative elements */}
+                        <div className="absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-bl-full -z-0"></div>
+                        <div className="absolute -bottom-8 -left-8 w-40 h-40 bg-black/10 rounded-full blur-xl"></div>
+                        
+                        {/* Mockup Container */}
+                        <div className="relative z-10 flex items-center justify-center transform group-hover:scale-[1.02] transition-transform duration-500">
+                          {/* Render the specific visual component for this step */}
+                          {step.visual}
                         </div>
+
+                        {/* Small decorative indicator like in the screenshot */}
+                        {!isEven && (
+                           <div className="absolute -bottom-12 md:-right-12 text-sm text-gray-500/50 italic hidden md:flex items-center gap-2">
+                             <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" strokeDasharray="4 4" className="text-gray-600 -rotate-45">
+                               <path d="M5 12h14M12 5l7 7-7 7"/>
+                             </svg>
+                             Visualización referencial
+                           </div>
+                        )}
                       </div>
                     </div>
-                  ))}
-                </div>
 
-                {/* GRÁFICO: CANTIDAD DE PROYECTOS POR ETAPA */}
-                <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm mt-8">
-                  <h3 className="font-bold text-gray-800 mb-6 flex items-center gap-2">
-                    <BarChart3 size={18} className="text-indigo-600" /> 
-                    Cantidad de Proyectos por Etapa Operativa
-                  </h3>
-                  <div className="h-80 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={dataEtapas} layout="vertical" margin={{ left: 100, right: 30 }}>
-                        <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} stroke="#f1f5f9" />
-                        <XAxis type="number" axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 11}} />
-                        <YAxis 
-                          dataKey="etapa" 
-                          type="category" 
-                          axisLine={false} 
-                          tickLine={false} 
-                          width={140}
-                          tick={{fill: '#64748b', fontSize: 10, fontWeight: 600}} 
-                        />
-                        <Tooltip 
-                          cursor={{fill: '#f8fafc'}}
-                          contentStyle={{borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}} 
-                        />
-                        <Bar dataKey="cantidad" radius={[0, 4, 4, 0]} barSize={24}>
-                          {dataEtapas.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={index === 2 ? '#3b82f6' : index === 8 ? '#10b981' : '#6366f1'} />
-                          ))}
-                        </Bar>
-                      </BarChart>
-                    </ResponsiveContainer>
                   </div>
-                  <div className="mt-4 flex justify-center gap-6 text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                    <div className="flex items-center gap-2"><div className="w-3 h-3 bg-blue-500 rounded" /> Ejecución</div>
-                    <div className="flex items-center gap-2"><div className="w-3 h-3 bg-emerald-500 rounded" /> Cerrado</div>
-                    <div className="flex items-center gap-2"><div className="w-3 h-3 bg-indigo-500 rounded" /> Otros</div>
-                  </div>
-                </div>
+                </AnimatedStep>
+              );
+            })}
+          </div>
+
+        </div>
+      </section>
+
+      {/* --- FULL FOOTER --- */}
+      <footer className="bg-[#050214] pt-20 pb-10 border-t border-gray-900">
+        <div className="max-w-6xl mx-auto px-4">
+          
+          {/* Top CTA area */}
+          <div className="text-center mb-16 pb-16 border-b border-gray-800/50">
+            <h3 className="text-3xl md:text-4xl font-bold mb-6">¿Listo para crear Sinergia juntos?</h3>
+            <p className="text-gray-400 mb-8 max-w-2xl mx-auto text-lg">Únete a la red de empresas que ya están transformando su manera de operar, escalar y colaborar en el mercado actual.</p>
+            <button className="bg-white text-black font-bold py-4 px-8 rounded-full hover:bg-gray-200 transition-colors inline-flex items-center gap-2">
+              Agendar mi llamada de análisis <ArrowRight size={20} />
+            </button>
+          </div>
+
+          {/* Footer Links Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-12 mb-12">
+            {/* Column 1: Brand */}
+            <div className="col-span-1 md:col-span-1">
+              <h4 className="text-2xl font-bold text-white tracking-tight mb-4">SINERGIA<span className="text-blue-500">.</span></h4>
+              <p className="text-gray-500 text-sm leading-relaxed">
+                Desarrollamos ecosistemas empresariales de alto rendimiento a través de alianzas estratégicas, tecnología y optimización de procesos.
+              </p>
+            </div>
+            
+            {/* Column 2: Navigation */}
+            <div>
+              <h5 className="font-semibold text-white mb-4">Navegación</h5>
+              <ul className="space-y-3 text-sm text-gray-400">
+                <li><a href="#" className="hover:text-blue-400 transition-colors inline-block">Inicio</a></li>
+                <li><a href="#" className="hover:text-blue-400 transition-colors inline-block">Nuestra Metodología</a></li>
+                <li><a href="#" className="hover:text-blue-400 transition-colors inline-block">Casos de Éxito</a></li>
+                <li><a href="#" className="hover:text-blue-400 transition-colors inline-block">Sobre Nosotros</a></li>
+              </ul>
+            </div>
+
+            {/* Column 3: Legal */}
+            <div>
+              <h5 className="font-semibold text-white mb-4">Legal</h5>
+              <ul className="space-y-3 text-sm text-gray-400">
+                <li><a href="#" className="hover:text-blue-400 transition-colors inline-block">Términos y Condiciones</a></li>
+                <li><a href="#" className="hover:text-blue-400 transition-colors inline-block">Política de Privacidad</a></li>
+                <li><a href="#" className="hover:text-blue-400 transition-colors inline-block">Aviso Legal</a></li>
+              </ul>
+            </div>
+
+            {/* Column 4: Socials */}
+            <div>
+              <h5 className="font-semibold text-white mb-4">Conecta</h5>
+              <div className="flex gap-4">
+                {/* Facebook icon */}
+                <a href="#" className="w-10 h-10 rounded-full bg-gray-900 border border-gray-800 flex items-center justify-center text-gray-400 hover:text-white hover:border-blue-500 hover:bg-blue-600/10 transition-all group">
+                  <svg className="w-5 h-5 group-hover:scale-110 transition-transform" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path fillRule="evenodd" d="M22 12c0-5.523-4.477-10-10-10S2 6.477 2 12c0 4.991 3.657 9.128 8.438 9.878v-6.987h-2.54V12h2.54V9.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V12h2.773l-.443 2.89h-2.33v6.988C18.343 21.128 22 16.991 22 12z" clipRule="evenodd" /></svg>
+                </a>
+                {/* Instagram icon */}
+                <a href="#" className="w-10 h-10 rounded-full bg-gray-900 border border-gray-800 flex items-center justify-center text-gray-400 hover:text-white hover:border-pink-500 hover:bg-pink-600/10 transition-all group">
+                  <svg className="w-5 h-5 group-hover:scale-110 transition-transform" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path fillRule="evenodd" d="M12.315 2c2.43 0 2.784.013 3.808.06 1.064.049 1.791.218 2.427.465a4.902 4.902 0 011.772 1.153 4.902 4.902 0 011.153 1.772c.247.636.416 1.363.465 2.427.048 1.067.06 1.407.06 4.123v.08c0 2.643-.012 2.987-.06 4.043-.049 1.064-.218 1.791-.465 2.427a4.902 4.902 0 01-1.153 1.772 4.902 4.902 0 01-1.772 1.153c-.636.247-1.363.416-2.427.465-1.067.048-1.407.06-4.123.06h-.08c-2.643 0-2.987-.012-4.043-.06-1.064-.049-1.791-.218-2.427-.465a4.902 4.902 0 01-1.772-1.153 4.902 4.902 0 01-1.153-1.772c-.247-.636-.416-1.363-.465-2.427-.047-1.024-.06-1.379-.06-3.808v-.63c0-2.43.013-2.784.06-3.808.049-1.064.218-1.791.465-2.427a4.902 4.902 0 011.153-1.772A4.902 4.902 0 015.45 2.525c.636-.247 1.363-.416 2.427-.465C8.901 2.013 9.256 2 11.685 2h.63zm-.081 1.802h-.468c-2.456 0-2.784.011-3.807.058-.975.045-1.504.207-1.857.344-.467.182-.8.398-1.15.748-.35.35-.566.683-.748 1.15-.137.353-.3.882-.344 1.857-.047 1.023-.058 1.351-.058 3.807v.468c0 2.456.011 2.784.058 3.807.045.975.207 1.504.344 1.857.182.466.399.8.748 1.15.35.35.683.566 1.15.748.353.137.882.3 1.857.344 1.054.048 1.37.058 4.041.058h.08c2.597 0 2.917-.01 3.96-.058.976-.045 1.505-.207 1.858-.344.466-.182.8-.398 1.15-.748.35-.35.566-.683.748-1.15.137-.353.3-.882.344-1.857.048-1.055.058-1.37.058-4.041v-.08c0-2.597-.01-2.917-.058-3.96-.045-.976-.207-1.505-.344-1.858a3.097 3.097 0 00-.748-1.15 3.098 3.098 0 00-1.15-.748c-.353-.137-.882-.3-1.857-.344-1.023-.047-1.351-.058-3.807-.058zM12 6.865a5.135 5.135 0 110 10.27 5.135 5.135 0 010-10.27zm0 1.802a3.333 3.333 0 100 6.666 3.333 3.333 0 000-6.666zm5.338-3.205a1.2 1.2 0 110 2.4 1.2 1.2 0 010-2.4z" clipRule="evenodd" /></svg>
+                </a>
+                {/* Twitter / X icon */}
+                <a href="#" className="w-10 h-10 rounded-full bg-gray-900 border border-gray-800 flex items-center justify-center text-gray-400 hover:text-white hover:border-gray-400 hover:bg-gray-600/20 transition-all group">
+                  <svg className="w-5 h-5 group-hover:scale-110 transition-transform" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.29 20.251c7.547 0 11.675-6.253 11.675-11.675 0-.178 0-.355-.012-.53A8.348 8.348 0 0022 5.92a8.19 8.19 0 01-2.357.646 4.118 4.118 0 001.804-2.27 8.224 8.224 0 01-2.605.996 4.107 4.107 0 00-6.993 3.743 11.65 11.65 0 01-8.457-4.287 4.106 4.106 0 001.27 5.477A4.072 4.072 0 012.8 9.713v.052a4.105 4.105 0 003.292 4.022 4.095 4.095 0 01-1.853.07 4.108 4.108 0 003.834 2.85A8.233 8.233 0 012 18.407a11.616 11.616 0 006.29 1.84" /></svg>
+                </a>
               </div>
-            )}
+            </div>
+          </div>
+
+          {/* Copyright Bottom Bar */}
+          <div className="pt-8 border-t border-gray-800/50 flex flex-col md:flex-row items-center justify-between text-xs text-gray-500">
+            <p>© {new Date().getFullYear()} Sinergia. Todos los derechos reservados.</p>
+            <p className="mt-2 md:mt-0">Diseñado para escalar con propósito.</p>
           </div>
         </div>
-      </main>
+      </footer>
     </div>
   );
-};
-
-export default App;
+}
